@@ -193,7 +193,7 @@ A background thread starts on application boot, subscribes to the `entities` top
 
 ## Kafka Configuration
 
-Single-node KRaft (no ZooKeeper). Topic `entities` is auto-created on first produce with 1 partition and replication factor 1.
+Single-node KRaft (no ZooKeeper). Topic `entities` is created explicitly on startup via a `kafka-topics --create` init container to avoid relying on `auto.create.topics.enable`. 1 partition, replication factor 1.
 
 Key environment variables:
 ```
