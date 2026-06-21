@@ -1,0 +1,26 @@
+networks:
+  datomic-monitoring:
+    name: datomic-monitoring
+    driver: bridge
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: datomic
+      POSTGRES_PASSWORD: datomic
+      POSTGRES_DB: datomic
+    volumes:
+      - ./postgres/init-datomic.sql:/docker-entrypoint-initdb.d/init-datomic.sql:ro
+    deploy:
+      resources:
+        limits:
+          cpus: '${POSTGRES_CPUS:-1}'
+          memory: ${POSTGRES_MEM:-1G}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U datomic"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - datomic-monitoring
