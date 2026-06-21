@@ -161,3 +161,38 @@ services:
       - "5556:5556"
     networks:
       - datomic-monitoring
+
+  prometheus:
+    image: prom/prometheus:latest
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    command: "--config.file=/etc/prometheus/prometheus.yml"
+    deploy:
+      resources:
+        limits:
+          cpus: '${PROMETHEUS_CPUS:-0.5}'
+          memory: ${PROMETHEUS_MEM:-512M}
+    ports:
+      - "9090:9090"
+    networks:
+      - datomic-monitoring
+
+  grafana:
+    image: grafana/grafana:latest
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    deploy:
+      resources:
+        limits:
+          cpus: '${GRAFANA_CPUS:-0.5}'
+          memory: ${GRAFANA_MEM:-256M}
+    depends_on:
+      - prometheus
+    ports:
+      - "3000:3000"
+    networks:
+      - datomic-monitoring
