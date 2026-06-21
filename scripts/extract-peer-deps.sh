@@ -14,27 +14,6 @@ TMPDIR=$(mktemp -d)
 unzip -q "$ZIP" -d "$TMPDIR"
 DATOMIC="$TMPDIR/datomic-pro-1.0.6711"
 
-install_jar() {
-  local group_path=$1
-  local artifact=$2
-  local version=$3
-  local src_dir=$4
-  local dest="$DEST/$group_path/$artifact/$version"
-  mkdir -p "$dest"
-  cp "$src_dir/$artifact-$version.jar" "$dest/" 2>/dev/null || true
-  # Generate minimal POM if not present
-  if [ ! -f "$dest/$artifact-$version.pom" ]; then
-    cat > "$dest/$artifact-$version.pom" <<EOF
-<project>
-  <modelVersion>4.0.0</modelVersion>
-  <groupId>${group_path//\//.}</groupId>
-  <artifactId>$artifact</artifactId>
-  <version>$version</version>
-</project>
-EOF
-  fi
-}
-
 # Main datomic-pro jar
 mkdir -p "$DEST/com/datomic/datomic-pro/1.0.6711"
 cp "$DATOMIC/datomic-pro-1.0.6711.jar" "$DEST/com/datomic/datomic-pro/1.0.6711/"
