@@ -1,0 +1,19 @@
+# Datomic distribution (licensed, must be downloaded manually)
+transactor/datomic-pro-*.zip
+peer/local-repo/*
+!peer/local-repo/.gitkeep
+
+# Secrets
+.env
+
+# Docker volumes
+data/
+
+# Clojure build artifacts
+.cpcache/
+peer/META-INF/
+peer/io/
+
+# Editor
+.idea/
+*.iml

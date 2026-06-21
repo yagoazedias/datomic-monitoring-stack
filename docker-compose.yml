@@ -1,0 +1,198 @@
+networks:
+  datomic-monitoring:
+    name: datomic-monitoring
+    driver: bridge
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: datomic
+      POSTGRES_PASSWORD: datomic
+      POSTGRES_DB: datomic
+    volumes:
+      - ./postgres/init-datomic.sql:/docker-entrypoint-initdb.d/init-datomic.sql:ro
+    deploy:
+      resources:
+        limits:
+          cpus: '${POSTGRES_CPUS:-1}'
+          memory: ${POSTGRES_MEM:-1G}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U datomic"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - datomic-monitoring
+
+  transactor:
+    build:
+      context: ./transactor
+      args:
+        DATOMIC_VERSION: ${DATOMIC_VERSION:-1.0.6711}
+    environment:
+      DATOMIC_LICENSE_KEY: ${DATOMIC_LICENSE_KEY}
+    command:
+      - bash
+      - -c
+      - >-
+        grep -v '^license-key=' config/transactor.properties > /tmp/transactor.properties &&
+        echo "license-key=${DATOMIC_LICENSE_KEY}" >> /tmp/transactor.properties &&
+        exec bin/transactor
+        -javaagent:/opt/jmx_exporter/jmx_prometheus_javaagent.jar=9779:/opt/jmx_exporter/config.yml
+        ${TRANSACTOR_JAVA_OPTS:--Xms1g -Xmx3g -XX:+UseG1GC}
+        /tmp/transactor.properties
+    deploy:
+      resources:
+        limits:
+          cpus: '${TRANSACTOR_CPUS:-2}'
+          memory: ${TRANSACTOR_MEM:-4G}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z $$(hostname -I | awk '{print $$1}') 4334"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    networks:
+      - datomic-monitoring
+
+  kafka:
+    image: confluentinc/cp-kafka:7.6.0
+    environment:
+      KAFKA_NODE_ID: 1
+      CLUSTER_ID: 'DVBIvgvKXpKcDttE3pEY9A'
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: '1@kafka:29093'
+      KAFKA_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://0.0.0.0:9092,CONTROLLER://kafka:29093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'false'
+      KAFKA_JMX_PORT: 9991
+      KAFKA_JMX_HOSTNAME: kafka
+      KAFKA_HEAP_OPTS: '-Xms512m -Xmx1g'
+    deploy:
+      resources:
+        limits:
+          cpus: '${KAFKA_CPUS:-2}'
+          memory: ${KAFKA_MEM:-2G}
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-topics --bootstrap-server localhost:9092 --list"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    ports:
+      - "9092:9092"
+    networks:
+      - datomic-monitoring
+
+  kafka-init:
+    image: confluentinc/cp-kafka:7.6.0
+    depends_on:
+      kafka:
+        condition: service_healthy
+    command: >
+      kafka-topics --bootstrap-server kafka:29092
+        --create --if-not-exists
+        --topic entities
+        --partitions 1
+        --replication-factor 1
+    networks:
+      - datomic-monitoring
+
+  peer:
+    build:
+      context: ./peer
+    environment:
+      DATOMIC_DB_URI: "datomic:sql://monitoring?jdbc:postgresql://postgres:5432/datomic?user=datomic&password=datomic"
+      KAFKA_BOOTSTRAP_SERVERS: "kafka:29092"
+      PORT: "8080"
+      JAVA_TOOL_OPTIONS: "${PEER_JAVA_OPTS:--Xms512m -Xmx1g}"
+    volumes:
+      - ./peer/jmx-exporter-config.yml:/opt/jmx_exporter/config.yml:ro
+    deploy:
+      resources:
+        limits:
+          cpus: '${PEER_CPUS:-1}'
+          memory: ${PEER_MEM:-2G}
+    depends_on:
+      transactor:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 30s
+    ports:
+      - "8080:8080"
+      - "9778:9778"
+    networks:
+      - datomic-monitoring
+
+  jmx-kafka:
+    image: sscaling/jmx-prometheus-exporter
+    environment:
+      CONFIG_YML: /etc/jmx_exporter/config.yml
+      JVM_OPTS: '-Xms64m -Xmx128m'
+    volumes:
+      - ./kafka/jmx-exporter-config.yml:/etc/jmx_exporter/config.yml:ro
+    deploy:
+      resources:
+        limits:
+          cpus: '${JMX_KAFKA_CPUS:-0.5}'
+          memory: ${JMX_KAFKA_MEM:-256M}
+    depends_on:
+      kafka:
+        condition: service_healthy
+    ports:
+      - "5556:5556"
+    networks:
+      - datomic-monitoring
+
+  prometheus:
+    image: prom/prometheus:latest
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    command: "--config.file=/etc/prometheus/prometheus.yml"
+    deploy:
+      resources:
+        limits:
+          cpus: '${PROMETHEUS_CPUS:-0.5}'
+          memory: ${PROMETHEUS_MEM:-512M}
+    ports:
+      - "9090:9090"
+    networks:
+      - datomic-monitoring
+
+  grafana:
+    image: grafana/grafana:latest
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    deploy:
+      resources:
+        limits:
+          cpus: '${GRAFANA_CPUS:-0.5}'
+          memory: ${GRAFANA_MEM:-256M}
+    depends_on:
+      - prometheus
+    ports:
+      - "3000:3000"
+    networks:
+      - datomic-monitoring

@@ -1,0 +1,16 @@
+global:
+  scrape_interval:     10s
+  evaluation_interval: 10s
+
+scrape_configs:
+  - job_name: datomic-transactor
+    static_configs:
+      - targets: ['transactor:9779']
+
+  - job_name: datomic-peer
+    static_configs:
+      - targets: ['peer:9778']
+
+  - job_name: kafka
+    static_configs:
+      - targets: ['jmx-kafka:5556']
