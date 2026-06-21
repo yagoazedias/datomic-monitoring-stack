@@ -9,6 +9,11 @@ peer/local-repo/*
 # Docker volumes
 data/
 
+# Clojure build artifacts
+.cpcache/
+peer/META-INF/
+peer/io/
+
 # Editor
 .idea/
 *.iml
