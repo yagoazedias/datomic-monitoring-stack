@@ -1,0 +1,44 @@
+startDelaySeconds: 0
+lowercaseOutputName: true
+lowercaseOutputLabelNames: true
+
+# Capture all Datomic MBeans (domain varies by version; wildcard catches all)
+# and standard JVM metrics
+whitelistObjectNames:
+  - "datomic*:*"
+  - "java.lang:type=Memory"
+  - "java.lang:type=GarbageCollector,*"
+  - "java.lang:type=Threading"
+  - "java.lang:type=OperatingSystem"
+
+rules:
+  # JVM Memory
+  - pattern: 'java.lang<type=Memory><HeapMemoryUsage>(\w+)'
+    name: jvm_heap_memory_$1_bytes
+    labels:
+      service: datomic-transactor
+
+  - pattern: 'java.lang<type=GarbageCollector, name=(.+)><>CollectionTime'
+    name: jvm_gc_collection_time_ms
+    labels:
+      gc: $1
+      service: datomic-transactor
+
+  - pattern: 'java.lang<type=GarbageCollector, name=(.+)><>CollectionCount'
+    name: jvm_gc_collection_count
+    labels:
+      gc: $1
+      service: datomic-transactor
+
+  - pattern: 'java.lang<type=Threading><>(\w+ThreadCount)'
+    name: jvm_threads_$1
+    labels:
+      service: datomic-transactor
+    attrNameSnakeCase: true
+
+  # Datomic metrics — wildcard captures all attributes from all Datomic MBeans
+  - pattern: 'datomic.*<.*><>(\w+)'
+    name: datomic_transactor_$1
+    labels:
+      service: datomic-transactor
+    attrNameSnakeCase: true
