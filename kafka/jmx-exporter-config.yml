@@ -1,0 +1,78 @@
+hostPort: kafka:9991
+lowercaseOutputName: true
+lowercaseOutputLabelNames: true
+
+whitelistObjectNames:
+  - java.lang:*
+  - kafka.server:type=BrokerTopicMetrics,*
+  - kafka.server:type=ReplicaManager,*
+  - kafka.server:type=KafkaRequestHandlerPool,*
+  - kafka.network:type=RequestMetrics,*
+  - kafka.coordinator.group:*
+  - kafka.log:*
+  - kafka.controller:*
+
+blacklistObjectNames:
+  - java.lang:type=ClassLoading,*
+  - java.lang:type=Compilation,*
+
+rules:
+  # JVM Memory
+  - pattern: 'java.lang<type=Memory><HeapMemoryUsage>(\w+)'
+    name: kafka_jvm_heap_$1_bytes
+    labels:
+      service: kafka-broker
+
+  - pattern: 'java.lang<type=GarbageCollector, name=(.+)><>CollectionTime'
+    name: kafka_jvm_gc_time_ms
+    labels:
+      gc: $1
+      service: kafka-broker
+
+  # Broker throughput
+  - pattern: 'kafka.server<type=BrokerTopicMetrics, name=(BytesInPerSec|BytesOutPerSec|MessagesInPerSec)><>(OneMinute)Rate'
+    name: kafka_server_broker_topic_metrics_$1_rate
+    labels:
+      aggregate: $2
+      service: kafka-broker
+
+  - pattern: 'kafka.server<type=BrokerTopicMetrics, name=(BytesInPerSec|BytesOutPerSec|MessagesInPerSec), topic=([^,]+)><>(OneMinute)Rate'
+    name: kafka_server_broker_topic_metrics_$1_rate
+    labels:
+      topic: $2
+      aggregate: $3
+      service: kafka-broker
+
+  # Consumer group coordinator
+  - pattern: 'kafka.coordinator.group<type=GroupMetadataManager, name=([^,]+)><>(Value)'
+    name: kafka_coordinator_group_$1
+    labels:
+      service: kafka-broker
+
+  # Log size
+  - pattern: 'kafka.log<type=Log, name=Size, topic=([^,]+), partition=([^,]+)><>Value'
+    name: kafka_log_size_bytes
+    labels:
+      topic: $1
+      partition: $2
+      service: kafka-broker
+
+  # Controller
+  - pattern: 'kafka.controller<type=KafkaController, name=([^,]+)><>Value'
+    name: kafka_controller_$1
+    labels:
+      service: kafka-broker
+
+  # Request handler
+  - pattern: 'kafka.server<type=KafkaRequestHandlerPool, name=RequestHandlerAvgIdlePercent><>(\w+)'
+    name: kafka_server_request_handler_idle_percent
+    labels:
+      aggregate: $1
+      service: kafka-broker
+
+  # Thread count
+  - pattern: 'java.lang<type=Threading><>(\w+ThreadCount)'
+    name: kafka_jvm_thread_$1
+    labels:
+      service: kafka-broker
+    attrNameSnakeCase: true
