@@ -108,6 +108,40 @@ services:
     networks:
       - datomic-monitoring
 
+  peer:
+    build:
+      context: ./peer
+    environment:
+      DATOMIC_DB_URI: "datomic:sql://monitoring?jdbc:postgresql://postgres:5432/datomic?user=datomic&password=datomic"
+      KAFKA_BOOTSTRAP_SERVERS: "kafka:29092"
+      PORT: "8080"
+      JAVA_TOOL_OPTIONS: "${PEER_JAVA_OPTS:--Xms512m -Xmx1g}"
+    volumes:
+      - ./peer/jmx-exporter-config.yml:/opt/jmx_exporter/config.yml:ro
+    deploy:
+      resources:
+        limits:
+          cpus: '${PEER_CPUS:-1}'
+          memory: ${PEER_MEM:-2G}
+    depends_on:
+      transactor:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 30s
+    ports:
+      - "8080:8080"
+      - "9778:9778"
+    networks:
+      - datomic-monitoring
+
   jmx-kafka:
     image: sscaling/jmx-prometheus-exporter
     environment:

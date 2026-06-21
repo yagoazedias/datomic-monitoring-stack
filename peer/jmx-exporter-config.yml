@@ -1,0 +1,27 @@
+startDelaySeconds: 0
+lowercaseOutputName: true
+lowercaseOutputLabelNames: true
+
+whitelistObjectNames:
+  - "datomic*:*"
+  - "java.lang:type=Memory"
+  - "java.lang:type=GarbageCollector,*"
+  - "java.lang:type=Threading"
+
+rules:
+  - pattern: 'java.lang<type=Memory><HeapMemoryUsage>(\w+)'
+    name: jvm_heap_memory_$1_bytes
+    labels:
+      service: datomic-peer
+
+  - pattern: 'java.lang<type=GarbageCollector, name=(.+)><>CollectionTime'
+    name: jvm_gc_collection_time_ms
+    labels:
+      gc: $1
+      service: datomic-peer
+
+  - pattern: 'datomic.*<.*><>(\w+)'
+    name: datomic_peer_$1
+    labels:
+      service: datomic-peer
+    attrNameSnakeCase: true
