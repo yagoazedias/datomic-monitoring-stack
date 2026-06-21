@@ -59,3 +59,32 @@
       (let [svc      (test-service conn)
             response (response-for svc :get "/health")]
         (is (= 200 (:status response)))))))
+
+(deftest post-entity-returns-400-when-value-missing
+  (db-fixture
+    (fn [conn]
+      (let [svc      (test-service conn)
+            response (response-for svc :post "/entities"
+                                   :headers {"Content-Type" "application/json"}
+                                   :body (json/generate-string {}))]
+        (is (= 400 (:status response)))
+        (let [body (json/parse-string (:body response) true)]
+          (is (= "value is required" (:error body))))))))
+
+(deftest post-entity-returns-400-when-value-blank
+  (db-fixture
+    (fn [conn]
+      (let [svc      (test-service conn)
+            response (response-for svc :post "/entities"
+                                   :headers {"Content-Type" "application/json"}
+                                   :body (json/generate-string {:value "   "}))]
+        (is (= 400 (:status response)))
+        (let [body (json/parse-string (:body response) true)]
+          (is (= "value is required" (:error body))))))))
+
+(deftest get-entity-returns-404-for-invalid-uuid
+  (db-fixture
+    (fn [conn]
+      (let [svc      (test-service conn)
+            response (response-for svc :get "/entities/not-a-valid-uuid")]
+        (is (= 404 (:status response)))))))

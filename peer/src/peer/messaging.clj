@@ -37,9 +37,12 @@
                         (json/parse-string (.value record) true))))
         (recur))
       (catch WakeupException _
-        nil)
+        (println "Consumer stopping..."))
       (catch Exception e
-        (println "Consumer error:" (.getMessage e))))))
+        (println "Consumer error:" (.getMessage e)))
+      (finally
+        (.close consumer)
+        (println "Consumer closed.")))))
 
 (defn stop-consumer! [^KafkaConsumer consumer]
   (.wakeup consumer))

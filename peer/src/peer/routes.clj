@@ -15,22 +15,26 @@
 (defn- post-entity-interceptor [conn producer]
   {:name  ::post-entity
    :enter (fn [{:keys [request] :as ctx}]
-            (let [value  (get-in request [:json-params :value])
-                  entity (db/write! conn value)]
-              (when producer
-                (messaging/produce! producer "entities" (str (:id entity)) entity))
-              (assoc ctx :response (json-response 201 entity))))})
+            (let [value (get-in request [:json-params :value])]
+              (if (or (nil? value) (clojure.string/blank? value))
+                (assoc ctx :response (json-response 400 {:error "value is required"}))
+                (let [entity (db/write! conn value)]
+                  (when producer
+                    (messaging/produce! producer "entities" (str (:id entity)) entity))
+                  (assoc ctx :response (json-response 201 entity))))))})
 
 (defn- get-entity-interceptor [conn]
   {:name  ::get-entity
    :enter (fn [{:keys [request] :as ctx}]
             (let [id     (get-in request [:path-params :id])
-                  entity (db/read-by-id (d/db conn) id)]
-              (if entity
-                (assoc ctx :response (json-response 200 entity))
-                (assoc ctx :response {:status 404
-                                      :headers {"Content-Type" "text/plain"}
-                                      :body    "Not found"}))))})
+                  result (try
+                           (db/read-by-id (d/db conn) id)
+                           (catch IllegalArgumentException _
+                             nil))]
+              (if result
+                (assoc ctx :response (json-response 200 result))
+                (assoc ctx :response (json-response 404 {:error "not found"})))))})
+
 
 (defn- health-interceptor []
   {:name  ::health

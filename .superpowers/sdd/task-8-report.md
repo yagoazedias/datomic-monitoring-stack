@@ -74,3 +74,34 @@ Healthchecks defined for: postgres, transactor, kafka, peer.
 1. **Missing Datomic zip**: `datomic-pro-1.0.6711.zip` must be obtained from [my.datomic.com](https://my.datomic.com) and placed in `transactor/` before the stack can build.
 2. **Container network access**: The `peer/Dockerfile` and `transactor/Dockerfile` both `curl` Maven Central during build. In a network-restricted environment, these downloads will fail. A mitigation would be to copy the javaagent jar into the context directory and use `COPY` instead of `curl`.
 3. **Empty license key**: `.env` has `DATOMIC_LICENSE_KEY=` — must be filled in before `docker compose up`.
+
+---
+
+## Code Review Fix Report (2026-06-20)
+
+### Changes
+
+**`peer/src/peer/routes.clj`**
+- Lines 18-24: `post-entity-interceptor` — added nil/blank guard on `value`; returns `400 {"error":"value is required"}` instead of propagating nil to `db/write!`.
+- Lines 27-36: `get-entity-interceptor` — wrapped `db/read-by-id` in `try/catch IllegalArgumentException`; malformed UUID strings now return `404 {"error":"not found"}` instead of throwing a 500. Also normalised the 404 response to use `json-response` helper (consistent Content-Type header).
+
+**`peer/src/peer/messaging.clj`**
+- Lines 39-45: `start-consumer!` — changed `WakeupException` catch body from silent `nil` to `(println "Consumer stopping...")`. Added `finally` block that calls `(.close consumer)` and prints `"Consumer closed."`, ensuring the consumer socket/group membership is always released on shutdown.
+
+**`peer/test/peer/routes_test.clj`**
+- Added `post-entity-returns-400-when-value-missing`: POST with `{}` body → 400, body `{"error":"value is required"}`.
+- Added `post-entity-returns-400-when-value-blank`: POST with `{"value":"   "}` → 400, body `{"error":"value is required"}`.
+- Added `get-entity-returns-404-for-invalid-uuid`: GET `/entities/not-a-valid-uuid` → 404.
+
+### Test run
+
+```
+$ cd peer && clojure -M:test -m cognitect.test-runner -d test
+
+Running tests in #{"test"}
+Testing peer.db-test
+Testing peer.routes-test
+
+Ran 10 tests containing 18 assertions.
+0 failures, 0 errors.
+```
